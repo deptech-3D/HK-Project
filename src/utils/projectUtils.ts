@@ -540,3 +540,222 @@ export function parseProjectsFromCsv(csvText: string): HousekeepingProject[] {
 
   return results;
 }
+
+export const DEFAULT_HK_MODULES: string[] = [
+  'Deep Cleaning Kamar',
+  'Public Area & Marble',
+  'Carpet & Upholstery',
+  'Linen & Curtain',
+  'Pest Control & Sanitasi',
+  'Renovasi & FF&E',
+  'Lainnya'
+];
+
+export function getAllActiveHkModules(
+  projects: HousekeepingProject[],
+  customModules: string[] = []
+): string[] {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+
+  const addUnique = (name?: string) => {
+    const clean = (name || '').trim();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    ordered.push(clean);
+  };
+
+  DEFAULT_HK_MODULES.forEach(addUnique);
+  customModules.forEach(addUnique);
+  projects.forEach((p) => addUnique(p.category));
+
+  return ordered;
+}
+
+export interface ModuleSheetSpec {
+  moduleName: string;
+  isCustom: boolean;
+  sheetName: string;
+  summaryText: string;
+  headers: string[];
+  dateColumnIndices: number[];
+}
+
+export function getModuleSheetSpec(moduleName: string, isCustom = false): ModuleSheetSpec {
+  const cleanTabSlug = moduleName
+    .replace(/[^a-zA-Z0-9\s]/g, '')
+    .trim()
+    .replace(/\s+/g, '_')
+    .slice(0, 24);
+  const sheetName = `HK_${cleanTabSlug || 'Modul'}`;
+
+  const customOrInspection =
+    isCustom ||
+    !DEFAULT_HK_MODULES.includes(moduleName) ||
+    moduleName === 'Renovasi & FF&E' ||
+    moduleName === 'Pest Control & Sanitasi';
+
+  if (customOrInspection) {
+    const headers = [
+      'No',
+      'Tanggal Mulai',
+      'Target Selesai',
+      'Jam (WITA)',
+      'Shift',
+      'Petugas (PIC)',
+      'Nama Project',
+      'Area / Kamar / Zona',
+      'Tim / Vendor',
+      'Prioritas',
+      'Progress (%)',
+      'Status / Alarm',
+      'Checklist SOP',
+      'Catatan',
+      'Link Foto Dokumentasi (Drive)',
+      'Link Foto Temuan / After (Drive)'
+    ];
+    return {
+      moduleName,
+      isCustom: true,
+      sheetName,
+      summaryText: `Tab: ${sheetName} (${headers.length} Kolom + 2 Foto Drive)`,
+      headers,
+      dateColumnIndices: [1, 2]
+    };
+  }
+
+  const headers = [
+    'No',
+    'Tanggal Mulai',
+    'Target Selesai',
+    'Jam (WITA)',
+    'Shift',
+    'Petugas (PIC)',
+    'Nama Project',
+    'Area / Kamar',
+    'Status / Alarm',
+    'Progress (%)',
+    'Checklist SOP',
+    'Catatan',
+    'Link Foto Project (Drive)'
+  ];
+
+  return {
+    moduleName,
+    isCustom: false,
+    sheetName,
+    summaryText: `Tab: ${sheetName} (${headers.length} Kolom · Tanggal WITA + Foto Drive)`,
+    headers,
+    dateColumnIndices: [1, 2]
+  };
+}
+
+export function formatJamWita(isoOrUpdated?: string): string {
+  try {
+    const baseDate = isoOrUpdated && !isNaN(Date.parse(isoOrUpdated)) ? new Date(isoOrUpdated) : new Date();
+    return (
+      new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Makassar',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      })
+        .format(baseDate)
+        .replace('.', ':') + ' WITA'
+    );
+  } catch {
+    return '08:00 WITA';
+  }
+}
+
+export function buildModuleSyncPayload(
+  moduleName: string,
+  projects: HousekeepingProject[],
+  spreadsheetIdOrUrl: string,
+  sortOrder: 'asc' | 'desc' = 'asc',
+  driveFolderId = '',
+  customModules: string[] = []
+) {
+  const isCustom = customModules.includes(moduleName) || !DEFAULT_HK_MODULES.includes(moduleName);
+  const spec = getModuleSheetSpec(moduleName, isCustom);
+
+  const moduleProjects = projects
+    .filter((p) => (p.category || 'Lainnya') === moduleName)
+    .slice()
+    .sort((a, b) => {
+      const aDate = parseFlexibleDate(a.startDate || a.dueDate)?.getTime() ?? 0;
+      const bDate = parseFlexibleDate(b.startDate || b.dueDate)?.getTime() ?? 0;
+      if (aDate !== bDate) {
+        return sortOrder === 'asc' ? aDate - bDate : bDate - aDate;
+      }
+      const aDue = parseFlexibleDate(a.dueDate)?.getTime() ?? 0;
+      const bDue = parseFlexibleDate(b.dueDate)?.getTime() ?? 0;
+      return sortOrder === 'asc' ? aDue - bDue : bDue - aDue;
+    });
+
+  const rows = moduleProjects.map((item, idx) => {
+    const statusInfo = getProjectDeadlineStatus(item);
+    const alarmText = `${item.status} · ${statusInfo.label}`;
+    const doneTasks = item.checklist ? item.checklist.filter((c) => c.done).length : 0;
+    const totalTasks = item.checklist ? item.checklist.length : 0;
+    const checklistSummary =
+      totalTasks > 0
+        ? `${doneTasks}/${totalTasks} selesai: ${item.checklist!.map((c) => `${c.done ? '[v]' : '[ ]'} ${c.label}`).join('; ')}`
+        : '-';
+    const shiftText = item.shift || (item.teamOrVendor?.toLowerCase().includes('malam') ? 'Shift Malam' : item.teamOrVendor?.toLowerCase().includes('siang') ? 'Shift Siang' : 'Shift Pagi');
+    const jamWita = formatJamWita(item.updatedAt || item.createdAt);
+    const startIso = normalizeDateToISO(item.startDate) || new Date().toISOString().slice(0, 10);
+    const dueIso = normalizeDateToISO(item.dueDate) || startIso;
+
+    if (spec.isCustom) {
+      return [
+        idx + 1,
+        startIso,
+        dueIso,
+        jamWita,
+        shiftText,
+        item.picName || '-',
+        item.projectName || '-',
+        item.areaCode || '-',
+        item.teamOrVendor || '-',
+        item.priority || 'Sedang',
+        `${item.progressPercent ?? 0}%`,
+        alarmText,
+        checklistSummary,
+        item.notes || '-',
+        item.fileUrl || '-',
+        item.afterFileUrl || '-'
+      ];
+    }
+
+    return [
+      idx + 1,
+      startIso,
+      dueIso,
+      jamWita,
+      shiftText,
+      item.picName || '-',
+      item.projectName || '-',
+      item.areaCode || '-',
+      alarmText,
+      `${item.progressPercent ?? 0}%`,
+      checklistSummary,
+      item.notes || '-',
+      item.fileUrl || '-'
+    ];
+  });
+
+  return {
+    action: 'sync_pm_table',
+    spreadsheetId: spreadsheetIdOrUrl.trim(),
+    sheetName: spec.sheetName,
+    moduleName,
+    sortOrder,
+    timezone: 'Asia/Makassar',
+    driveFolderId: driveFolderId || '',
+    headers: spec.headers,
+    dateColumnIndices: spec.dateColumnIndices,
+    rows,
+    projectCount: rows.length
+  };
+}

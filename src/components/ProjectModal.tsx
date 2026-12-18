@@ -34,13 +34,14 @@ interface ProjectModalProps {
   onSave: (projectData: Partial<HousekeepingProject>, fileData?: { name: string; size: string; base64: string }) => void;
   editProject?: HousekeepingProject | null;
   templatePrefill?: HousekeepingTemplate | null;
+  availableModules?: string[];
   webAppUrl?: string;
   driveFolderId?: string;
   onSaveDriveFolderId?: (folderId: string) => void;
   isAdmin?: boolean;
 }
 
-const CATEGORIES: ProjectCategory[] = [
+const DEFAULT_CATEGORIES: ProjectCategory[] = [
   'Deep Cleaning Kamar',
   'Public Area & Marble',
   'Carpet & Upholstery',
@@ -56,20 +57,26 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   onSave,
   editProject,
   templatePrefill,
+  availableModules,
   webAppUrl = '',
   driveFolderId = '',
   onSaveDriveFolderId,
   isAdmin = true
 }) => {
+  const categories = availableModules && availableModules.length > 0 ? availableModules : DEFAULT_CATEGORIES;
   const [projectName, setProjectName] = useState('');
   const [areaCode, setAreaCode] = useState('');
   const [category, setCategory] = useState<ProjectCategory>('Deep Cleaning Kamar');
   const [teamOrVendor, setTeamOrVendor] = useState('');
+  const [shift, setShift] = useState<string>('Shift Pagi');
   const [priority, setPriority] = useState<ProjectPriority>('Sedang');
   const [startDate, setStartDate] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [picName, setPicName] = useState('');
   const [picEmail, setPicEmail] = useState('');
+  const [afterFileUrl, setAfterFileUrl] = useState('');
+  const [afterSelectedFile, setAfterSelectedFile] = useState<File | null>(null);
+  const [afterFileBase64, setAfterFileBase64] = useState('');
   const [status, setStatus] = useState<ProjectStatus>('Belum Dikerjakan');
   const [progressPercent, setProgressPercent] = useState<number>(0);
   const [checklist, setChecklist] = useState<ProjectChecklistItem[]>([]);
@@ -108,6 +115,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       setAreaCode(editProject.areaCode || '');
       setCategory(editProject.category || 'Deep Cleaning Kamar');
       setTeamOrVendor(editProject.teamOrVendor || '');
+      setShift(editProject.shift || 'Shift Pagi');
       setPriority(editProject.priority || 'Sedang');
       setStartDate(normalizeDateToISO(editProject.startDate || ''));
       setDueDate(normalizeDateToISO(editProject.dueDate || ''));
@@ -123,6 +131,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       );
       setNotes(editProject.notes || '');
       setFileUrl(editProject.fileUrl || '');
+      setAfterFileUrl(editProject.afterFileUrl || '');
+      setAfterSelectedFile(null);
+      setAfterFileBase64('');
       setFileName(editProject.fileName || '');
       setSelectedFile(null);
       setFileBase64('');
@@ -135,7 +146,11 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       setDueDate(nextTwoWeeks.toISOString().slice(0, 10));
       setPicName('Floor Supervisor Housekeeping');
       setPicEmail('hk.spv@midtownhotel.co.id');
+      setShift('Shift Pagi');
       setFileUrl('');
+      setAfterFileUrl('');
+      setAfterSelectedFile(null);
+      setAfterFileBase64('');
       setFileName('');
       setSelectedFile(null);
       setFileBase64('');
@@ -212,12 +227,25 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     }
   };
 
+  const handleAfterFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setAfterSelectedFile(file);
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        setAfterFileBase64(evt.target?.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setUploadStatusText('Menyimpan data project housekeeping...');
 
     let finalFileUrl = fileUrl;
+    let finalAfterFileUrl = afterFileUrl;
     let finalFileName = selectedFile ? selectedFile.name : fileName;
 
     const activeFolder = customFolderId ? extractDriveFolderId(customFolderId) : driveFolderId;
@@ -260,6 +288,30 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       }
     }
 
+    if (afterSelectedFile && afterFileBase64) {
+      setUploadStatusText('Mengunggah foto After / Temuan QC...');
+      if (webAppUrl && webAppUrl.startsWith('http')) {
+        try {
+          const driveRes = await uploadFileToGoogleDrive(
+            webAppUrl,
+            afterFileBase64,
+            `AFTER_${afterSelectedFile.name}`,
+            afterSelectedFile.type,
+            activeFolder
+          );
+          if (driveRes.success && driveRes.fileUrl) {
+            finalAfterFileUrl = driveRes.fileUrl;
+          }
+        } catch {}
+      }
+      if (!finalAfterFileUrl) {
+        try {
+          const srvRes = await uploadFileToServer(`after_${afterSelectedFile.name}`, afterFileBase64);
+          if (srvRes?.fileUrl) finalAfterFileUrl = srvRes.fileUrl;
+        } catch {}
+      }
+    }
+
     const computedProgress = status === 'Selesai'
       ? 100
       : checklist.length > 0
@@ -272,6 +324,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       areaCode,
       category,
       teamOrVendor,
+      shift,
       priority,
       startDate,
       dueDate,
@@ -282,6 +335,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       checklist,
       notes,
       fileUrl: finalFileUrl,
+      afterFileUrl: finalAfterFileUrl,
       fileName: finalFileName
     };
 
@@ -391,7 +445,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 onChange={(e) => setCategory(e.target.value as ProjectCategory)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-teal-600 focus:outline-none font-medium"
               >
-                {CATEGORIES.map((c) => (
+                {categories.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -400,8 +454,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             </div>
           </div>
 
-          {/* Row 3: Tim Pelaksana & Prioritas */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Row 3: Tim Pelaksana, Shift & Prioritas */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block font-bold text-slate-700 mb-1">
                 Tim Pelaksana / Vendor <span className="text-rose-500">*</span>
@@ -416,15 +470,27 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               />
             </div>
             <div>
+              <label className="block font-bold text-slate-700 mb-1">Shift Kerja</label>
+              <select
+                value={shift}
+                onChange={(e) => setShift(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-teal-600 focus:outline-none font-medium"
+              >
+                <option value="Shift Pagi">Shift Pagi</option>
+                <option value="Shift Siang">Shift Siang</option>
+                <option value="Shift Malam">Shift Malam</option>
+              </select>
+            </div>
+            <div>
               <label className="block font-bold text-slate-700 mb-1">Tingkat Prioritas</label>
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as ProjectPriority)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-teal-600 focus:outline-none font-medium"
               >
-                <option value="Tinggi">Tinggi (Prioritas Utama / VIP / Guest Impact)</option>
-                <option value="Sedang">Sedang (Jadwal Preventive Rutin)</option>
-                <option value="Rendah">Rendah (Back of House / Non-Urgent)</option>
+                <option value="Tinggi">Tinggi (Prioritas Utama / VIP)</option>
+                <option value="Sedang">Sedang (Preventive Rutin)</option>
+                <option value="Rendah">Rendah (Back of House)</option>
               </select>
             </div>
           </div>
@@ -724,6 +790,37 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               onChange={handleFileChange}
               className="block w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-teal-700 file:text-white hover:file:bg-teal-800 cursor-pointer shadow-xs"
             />
+
+            <div className="pt-2 border-t border-teal-200/70 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="font-bold text-slate-700 text-[11px]">
+                  Foto After / Temuan QC (Opsional · Dikirim ke Google Drive):
+                </label>
+                {afterFileUrl && !afterSelectedFile && (
+                  <a
+                    href={afterFileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-teal-700 hover:underline text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <span>Lihat Foto Temuan</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+              <input
+                type="file"
+                accept="image/*,.pdf"
+                capture="environment"
+                onChange={handleAfterFileChange}
+                className="block w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-700 file:text-white hover:file:bg-slate-800 cursor-pointer"
+              />
+              {afterSelectedFile && (
+                <p className="text-[11px] text-emerald-700 font-semibold">
+                  Siap diunggah: {afterSelectedFile.name}
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Catatan */}

@@ -64,13 +64,18 @@ export async function saveServerUsers(users: UserAccount[]): Promise<boolean> {
   }
 }
 
-export async function fetchServerConfig(): Promise<{
+export interface ServerAppConfig {
   webAppUrl: string;
   spreadsheetUrl?: string;
   driveFolderId: string;
+  moduleSheetLinks?: Record<string, string>;
+  sheetSortOrder?: 'asc' | 'desc';
+  customModules?: string[];
   propertyName?: string;
   bannerImageUrl?: string;
-} | null> {
+}
+
+export async function fetchServerConfig(): Promise<ServerAppConfig | null> {
   try {
     const res = await fetch('/api/config');
     if (!res.ok) return null;
@@ -80,6 +85,9 @@ export async function fetchServerConfig(): Promise<{
           webAppUrl: json.webAppUrl || '',
           spreadsheetUrl: json.spreadsheetUrl || '',
           driveFolderId: json.driveFolderId || '',
+          moduleSheetLinks: json.moduleSheetLinks && typeof json.moduleSheetLinks === 'object' ? json.moduleSheetLinks : {},
+          sheetSortOrder: json.sheetSortOrder === 'desc' ? 'desc' : 'asc',
+          customModules: Array.isArray(json.customModules) ? json.customModules : [],
           propertyName: json.propertyName || 'Midtown Hotel Samarinda',
           bannerImageUrl: json.bannerImageUrl || ''
         }
@@ -94,7 +102,12 @@ export async function saveServerConfig(
   driveFolderId?: string,
   spreadsheetUrl?: string,
   propertyName?: string,
-  bannerImageUrl?: string
+  bannerImageUrl?: string,
+  extra?: {
+    moduleSheetLinks?: Record<string, string>;
+    sheetSortOrder?: 'asc' | 'desc';
+    customModules?: string[];
+  }
 ): Promise<boolean> {
   try {
     const payload: any = {};
@@ -103,6 +116,9 @@ export async function saveServerConfig(
     if (spreadsheetUrl !== undefined) payload.spreadsheetUrl = spreadsheetUrl;
     if (propertyName !== undefined) payload.propertyName = propertyName;
     if (bannerImageUrl !== undefined) payload.bannerImageUrl = bannerImageUrl;
+    if (extra?.moduleSheetLinks !== undefined) payload.moduleSheetLinks = extra.moduleSheetLinks;
+    if (extra?.sheetSortOrder !== undefined) payload.sheetSortOrder = extra.sheetSortOrder;
+    if (extra?.customModules !== undefined) payload.customModules = extra.customModules;
 
     const res = await fetch('/api/config', {
       method: 'POST',

@@ -128,13 +128,13 @@ export const CodeExportView: React.FC<CodeExportViewProps> = ({
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-amber-300 border border-amber-300/30 text-xs font-bold">
               <Code2 className="w-3.5 h-3.5" />
-              <span>HK-PRO Apps Script &amp; Cloud Setup</span>
+              <span>HK-PRO Apps Script Bridge v2.0</span>
             </div>
             <h2 className="text-xl font-black text-white tracking-tight">
-              Kode Google Apps Script Khusus Housekeeping (Terpisah)
+              Kode Google Apps Script v2.0 (Jembatan Multi-Sheet &amp; Drive)
             </h2>
             <p className="text-xs text-teal-100 max-w-2xl leading-relaxed">
-              Buat Google Spreadsheet baru dan Folder Drive baru khusus untuk HK-PRO agar terisolasi 100% dari aplikasi Perizinan yang sudah berjalan.
+              Tanpa Google Cloud OAuth. Satu deployment Code.gs v2.0 melayani pengisian otomatis seluruh Google Sheet per modul HK beserta upload foto ke Google Drive dengan format tanggal WITA &amp; Filter Klik aktif.
             </p>
           </div>
 
@@ -159,7 +159,7 @@ export const CodeExportView: React.FC<CodeExportViewProps> = ({
             }`}
           >
             <FileCode className="w-4 h-4" />
-            <span>1. Code.gs (HK Engine)</span>
+            <span>1. Code.gs v2.0 (Bridge Engine)</span>
           </button>
 
           <button
@@ -274,7 +274,7 @@ export const CodeExportView: React.FC<CodeExportViewProps> = ({
           <div className="bg-slate-950 rounded-2xl border border-slate-800 shadow-xl overflow-hidden flex flex-col">
             <div className="bg-slate-900 px-5 py-3.5 border-b border-slate-800 flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 text-slate-200">
-                <span className="font-mono font-bold text-slate-300">Code.gs (HK-PRO)</span>
+                <span className="font-mono font-bold text-slate-300">Code.gs v2.0 (HK-PRO Bridge)</span>
               </div>
 
               <div className="flex items-center gap-2">
@@ -365,8 +365,11 @@ export const CodeExportView: React.FC<CodeExportViewProps> = ({
       {subTab === 'schema' && (
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <h3 className="font-bold text-base text-slate-900">
-            Skema Kolom Sheet: <code>Data_Project_HK</code>
+            Skema Kolom Otomatis Per Modul (Code.gs v2.0 · Zona WITA)
           </h3>
+          <p className="text-xs text-slate-600">
+            Code.gs v2.0 membekukan Baris 1, menebalkan &amp; mewarnai header, menulis tanggal sebagai objek Date asli berformat <code className="bg-slate-100 px-1 rounded">dd/mm/yyyy</code> zona <code className="bg-slate-100 px-1 rounded">Asia/Makassar</code>, serta mengaktifkan Filter Klik pada seluruh header.
+          </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -377,22 +380,19 @@ export const CodeExportView: React.FC<CodeExportViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono text-slate-700">
-                <tr><td className="py-2 px-3 font-bold text-teal-700">A</td><td className="py-2 px-3">ID_Project</td><td className="py-2 px-3 font-sans">Primary key unik (misal HKP-2026-001)</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">B</td><td className="py-2 px-3">Nama_Project</td><td className="py-2 px-3 font-sans">Nama pekerjaan / project housekeeping</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">C</td><td className="py-2 px-3">Area_Lokasi</td><td className="py-2 px-3 font-sans">Lantai, nomor kamar, ballroom, atau lobby</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">D</td><td className="py-2 px-3">Kategori</td><td className="py-2 px-3 font-sans">Deep Cleaning, Public Area &amp; Marble, Carpet, Linen, Pest Control, dll</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">E</td><td className="py-2 px-3">Tim_atau_Vendor</td><td className="py-2 px-3 font-sans">Tim pelaksana internal atau vendor eksternal</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">F</td><td className="py-2 px-3">Tanggal_Mulai</td><td className="py-2 px-3 font-sans">YYYY-MM-DD</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-amber-700">G</td><td className="py-2 px-3">Target_Selesai</td><td className="py-2 px-3 font-sans">YYYY-MM-DD (acuan pengingat H-14)</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">H</td><td className="py-2 px-3">Sisa_Hari</td><td className="py-2 px-3 font-sans">Target_Selesai - Hari_Ini</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">I</td><td className="py-2 px-3">Prioritas</td><td className="py-2 px-3 font-sans">Tinggi / Sedang / Rendah</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">J</td><td className="py-2 px-3">Progress_Persen</td><td className="py-2 px-3 font-sans">0 - 100</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">K</td><td className="py-2 px-3">Penanggung_Jawab</td><td className="py-2 px-3 font-sans">Supervisor / PIC project</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">L</td><td className="py-2 px-3">Email_PIC</td><td className="py-2 px-3 font-sans">Email penerima pengingat jadwal</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">M</td><td className="py-2 px-3">Link_Foto_Drive</td><td className="py-2 px-3 font-sans">URL foto Before/After di Google Drive</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">N</td><td className="py-2 px-3">Status_Project</td><td className="py-2 px-3 font-sans">Belum Dikerjakan / Dalam Proses / Menunggu QC / Selesai</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">O</td><td className="py-2 px-3">Catatan</td><td className="py-2 px-3 font-sans">Catatan lapangan / temuan QC</td></tr>
-                <tr><td className="py-2 px-3 font-bold text-teal-700">P</td><td className="py-2 px-3">Terakhir_Notif_Sent</td><td className="py-2 px-3 font-sans">Timestamp notifikasi terakhir</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">A</td><td className="py-2 px-3">No</td><td className="py-2 px-3 font-sans">Nomor urut otomatis sesuai pilihan Terlama/Terbaru di Atas</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">B</td><td className="py-2 px-3">Tanggal Mulai</td><td className="py-2 px-3 font-sans">Objek Date asli Google Sheets format dd/mm/yyyy (WITA)</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-amber-700">C</td><td className="py-2 px-3">Target Selesai</td><td className="py-2 px-3 font-sans">Objek Date asli Google Sheets format dd/mm/yyyy (WITA)</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">D</td><td className="py-2 px-3">Jam (WITA)</td><td className="py-2 px-3 font-sans">Waktu pembaruan terakhir zona Asia/Makassar</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">E</td><td className="py-2 px-3">Shift</td><td className="py-2 px-3 font-sans">Shift Pagi / Shift Siang / Shift Malam</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">F</td><td className="py-2 px-3">Petugas (PIC)</td><td className="py-2 px-3 font-sans">Supervisor atau leader penanggung jawab</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">G</td><td className="py-2 px-3">Nama Project</td><td className="py-2 px-3 font-sans">Nama pekerjaan / program kerja Housekeeping</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">H</td><td className="py-2 px-3">Area / Kamar</td><td className="py-2 px-3 font-sans">Lantai, nomor kamar, atau zona publik hotel</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">I</td><td className="py-2 px-3">Status / Alarm</td><td className="py-2 px-3 font-sans">Status pengerjaan &amp; pengingat tenggat H-14</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">J</td><td className="py-2 px-3">Progress (%)</td><td className="py-2 px-3 font-sans">Persentase penyelesaian checklist SOP (0%–100%)</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">K</td><td className="py-2 px-3">Checklist SOP</td><td className="py-2 px-3 font-sans">Ringkasan item langkah kerja SOP yang selesai</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">L</td><td className="py-2 px-3">Catatan</td><td className="py-2 px-3 font-sans">Catatan lapangan / temuan QC</td></tr>
+                <tr><td className="py-2 px-3 font-bold text-teal-700">M+</td><td className="py-2 px-3">Link Foto Drive (+ Foto Temuan/After)</td><td className="py-2 px-3 font-sans">URL Google Drive foto dokumentasi &amp; temuan QC (untuk modul inspeksi/custom ikut menyertakan Tim/Vendor, Prioritas &amp; Link Foto Temuan)</td></tr>
               </tbody>
             </table>
           </div>

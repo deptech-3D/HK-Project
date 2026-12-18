@@ -43,6 +43,7 @@ import { useBackOverlay } from '../utils/backNavigation';
 interface ProjectTableProps {
   projects: HousekeepingProject[];
   currentUser: UserAccount;
+  availableModules?: string[];
   onAddProject: () => void;
   onEditProject: (project: HousekeepingProject) => void;
   onDeleteProject: (project: HousekeepingProject) => void;
@@ -54,8 +55,7 @@ interface ProjectTableProps {
   defaultFilter?: string;
 }
 
-const CATEGORIES: ('ALL' | ProjectCategory)[] = [
-  'ALL',
+const DEFAULT_CATEGORIES: ProjectCategory[] = [
   'Deep Cleaning Kamar',
   'Public Area & Marble',
   'Carpet & Upholstery',
@@ -68,6 +68,7 @@ const CATEGORIES: ('ALL' | ProjectCategory)[] = [
 export const ProjectTable: React.FC<ProjectTableProps> = ({
   projects,
   currentUser,
+  availableModules,
   onAddProject,
   onEditProject,
   onDeleteProject,
@@ -78,6 +79,10 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
   isSyncing = false,
   defaultFilter = 'ALL'
 }) => {
+  const categories = useMemo(
+    () => ['ALL', ...(availableModules && availableModules.length > 0 ? availableModules : DEFAULT_CATEGORIES)],
+    [availableModules]
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<string>(defaultFilter);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -420,7 +425,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
               onChange={(e) => setSelectedCategory(e.target.value)}
               className="px-3 py-2 text-xs md:text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 font-medium text-slate-700"
             >
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat === 'ALL' ? 'Semua Kategori HK' : cat}
                 </option>

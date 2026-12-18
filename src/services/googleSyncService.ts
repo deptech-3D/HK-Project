@@ -357,9 +357,31 @@ export async function uploadFileToGoogleDrive(
     return { success: false, message: 'URL Web App belum dikonfigurasi.' };
   }
 
+  const cleanFolderId = folderId ? extractDriveFolderId(folderId) : undefined;
+
+  // Gunakan server proxy (/api/gdrive/upload-photo) terlebih dahulu agar bebas CORS
+  try {
+    const proxyRes = await fetch('/api/gdrive/upload-photo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        webAppUrl: webAppUrl.trim(),
+        base64Data,
+        fileName,
+        mimeType: mimeType || 'image/jpeg',
+        folderId: cleanFolderId
+      })
+    });
+    if (proxyRes.ok) {
+      const json = await proxyRes.json();
+      if (json && json.success) return json;
+    }
+  } catch {
+    // Fallback to direct request
+  }
+
   try {
     const separator = webAppUrl.includes('?') ? '&' : '?';
-    const cleanFolderId = folderId ? extractDriveFolderId(folderId) : undefined;
 
     const payload = JSON.stringify({
       action: 'uploadFileToDrive',
@@ -387,6 +409,99 @@ export async function uploadFileToGoogleDrive(
     return {
       success: false,
       message: `Error upload ke Google Drive: ${err.message || err}`
+    };
+  }
+}
+
+export async function checkCodeGsVersionViaProxy(webAppUrl: string): Promise<{
+  success: boolean;
+  isConnected: boolean;
+  isV2: boolean;
+  version: string;
+  message: string;
+  capabilities?: string[];
+}> {
+  if (!webAppUrl || !webAppUrl.trim()) {
+    return {
+      success: false,
+      isConnected: false,
+      isV2: false,
+      version: '-',
+      message: 'URL Web App Apps Script (/exec) belum dimasukkan.'
+    };
+  }
+
+  try {
+    const res = await fetch('/api/gdrive/check-version', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ webAppUrl: webAppUrl.trim() })
+    });
+    const json = await res.json();
+    return {
+      success: Boolean(json.success),
+      isConnected: Boolean(json.isConnected),
+      isV2: Boolean(json.isV2),
+      version: String(json.version || '-'),
+      capabilities: Array.isArray(json.capabilities) ? json.capabilities : [],
+      message: String(json.message || 'Status versi diterima.')
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      isConnected: false,
+      isV2: false,
+      version: '-',
+      message: `Gagal memeriksa versi Code.gs: ${err.message}`
+    };
+  }
+}
+
+export async function syncModuleSheetViaProxy(
+  webAppUrl: string,
+  payload: {
+    action: string;
+    spreadsheetId: string;
+    sheetName: string;
+    moduleName: string;
+    sortOrder: 'asc' | 'desc';
+    timezone: string;
+    driveFolderId: string;
+    headers: string[];
+    dateColumnIndices: number[];
+    rows: any[][];
+  }
+): Promise<{
+  success: boolean;
+  version?: string;
+  rowsWritten?: number;
+  sheetName?: string;
+  updatedAtWita?: string;
+  message?: string;
+}> {
+  if (!webAppUrl || !webAppUrl.trim()) {
+    return { success: false, message: 'URL Web App Apps Script (/exec) belum diisi di Pengaturan.' };
+  }
+  const sheetId = extractSpreadsheetId(payload.spreadsheetId) || payload.spreadsheetId.trim();
+  if (!sheetId || sheetId.length < 10) {
+    return { success: false, message: `Link / ID Google Spreadsheet untuk modul "${payload.moduleName}" belum diisi.` };
+  }
+
+  try {
+    const res = await fetch('/api/gdrive/sync-sheet', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        spreadsheetId: sheetId,
+        webAppUrl: webAppUrl.trim()
+      })
+    });
+    return await res.json();
+  } catch (err: any) {
+    return {
+      success: false,
+      message: `Gagal mengirim data ke Google Sheets via proxy: ${err.message}`
     };
   }
 }

@@ -46,6 +46,9 @@ function loadDb() {
     webAppUrl: '',
     driveFolderId: '',
     spreadsheetUrl: '',
+    moduleSheetLinks: {},
+    sheetSortOrder: 'asc',
+    customModules: [],
     propertyName: 'Midtown Hotel Samarinda',
     bannerImageUrl: '',
     lastUpdated: new Date().toISOString()
@@ -56,6 +59,35 @@ function loadDb() {
     console.error('Failed to init db file', err);
   }
   return initialDb;
+}
+
+const ALLOWED_GOOGLE_HOSTS = new Set([
+  'script.google.com',
+  'script.googleusercontent.com',
+  'docs.google.com'
+]);
+
+function assertAllowedGoogleUrl(rawUrl: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error('Format URL tidak valid.');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Hanya URL HTTPS Google resmi yang diizinkan.');
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (!ALLOWED_GOOGLE_HOSTS.has(host)) {
+    throw new Error(`Host "${host}" tidak diizinkan. Gunakan URL resmi Google Apps Script atau Google Sheets.`);
+  }
+  return parsed;
+}
+
+function extractSheetIdFromAny(urlOrId: string): string {
+  const trimmed = String(urlOrId || '').trim();
+  const match = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  return match ? match[1] : trimmed;
 }
 
 function saveDb(db: any) {
@@ -129,6 +161,9 @@ app.get('/api/config', (_req, res) => {
     webAppUrl: db.webAppUrl || '',
     spreadsheetUrl: db.spreadsheetUrl || '',
     driveFolderId: db.driveFolderId || '',
+    moduleSheetLinks: db.moduleSheetLinks && typeof db.moduleSheetLinks === 'object' ? db.moduleSheetLinks : {},
+    sheetSortOrder: db.sheetSortOrder === 'desc' ? 'desc' : 'asc',
+    customModules: Array.isArray(db.customModules) ? db.customModules : [],
     propertyName: db.propertyName || 'Midtown Hotel Samarinda',
     bannerImageUrl: db.bannerImageUrl || '',
     lastUpdated: db.lastUpdated
@@ -137,17 +172,29 @@ app.get('/api/config', (_req, res) => {
 
 app.post('/api/config', (req, res) => {
   const db = loadDb();
-  if (req.body.webAppUrl !== undefined) db.webAppUrl = req.body.webAppUrl;
-  if (req.body.spreadsheetUrl !== undefined) db.spreadsheetUrl = req.body.spreadsheetUrl;
-  if (req.body.driveFolderId !== undefined) db.driveFolderId = req.body.driveFolderId;
-  if (req.body.propertyName !== undefined) db.propertyName = req.body.propertyName;
-  if (req.body.bannerImageUrl !== undefined) db.bannerImageUrl = req.body.bannerImageUrl;
+  if (req.body.webAppUrl !== undefined) db.webAppUrl = String(req.body.webAppUrl || '');
+  if (req.body.spreadsheetUrl !== undefined) db.spreadsheetUrl = String(req.body.spreadsheetUrl || '');
+  if (req.body.driveFolderId !== undefined) db.driveFolderId = String(req.body.driveFolderId || '');
+  if (req.body.moduleSheetLinks !== undefined && req.body.moduleSheetLinks && typeof req.body.moduleSheetLinks === 'object') {
+    db.moduleSheetLinks = req.body.moduleSheetLinks;
+  }
+  if (req.body.sheetSortOrder === 'asc' || req.body.sheetSortOrder === 'desc') {
+    db.sheetSortOrder = req.body.sheetSortOrder;
+  }
+  if (Array.isArray(req.body.customModules)) {
+    db.customModules = req.body.customModules.map((m: any) => String(m || '').trim()).filter(Boolean);
+  }
+  if (req.body.propertyName !== undefined) db.propertyName = String(req.body.propertyName || 'Midtown Hotel Samarinda');
+  if (req.body.bannerImageUrl !== undefined) db.bannerImageUrl = String(req.body.bannerImageUrl || '');
   saveDb(db);
   res.json({
     success: true,
     webAppUrl: db.webAppUrl || '',
     spreadsheetUrl: db.spreadsheetUrl || '',
     driveFolderId: db.driveFolderId || '',
+    moduleSheetLinks: db.moduleSheetLinks || {},
+    sheetSortOrder: db.sheetSortOrder === 'desc' ? 'desc' : 'asc',
+    customModules: Array.isArray(db.customModules) ? db.customModules : [],
     propertyName: db.propertyName || 'Midtown Hotel Samarinda',
     bannerImageUrl: db.bannerImageUrl || ''
   });
@@ -156,15 +203,20 @@ app.post('/api/config', (req, res) => {
 app.post('/api/upload', (req, res) => {
   try {
     const { fileName, base64Data } = req.body;
-    if (!base64Data) {
+    if (!base64Data || typeof base64Data !== 'string') {
       return res.status(400).json({ success: false, message: 'No file data received' });
     }
     const cleanBase64 = base64Data.replace(/^data:.*?;base64,/, '');
     const buffer = Buffer.from(cleanBase64, 'base64');
-    const ext = path.extname(fileName || '') || '.jpg';
+    const rawExt = path.extname(path.basename(String(fileName || 'photo.jpg'))).toLowerCase();
+    const allowedExts = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf']);
+    const ext = allowedExts.has(rawExt) ? rawExt : '.jpg';
     const safeName = `hk-photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}${ext}`;
-    const filePath = path.join(UPLOADS_DIR, safeName);
-    fs.writeFileSync(filePath, buffer);
+    const resolvedPath = path.resolve(UPLOADS_DIR, safeName);
+    if (!resolvedPath.startsWith(UPLOADS_DIR + path.sep)) {
+      return res.status(400).json({ success: false, message: 'Invalid filename' });
+    }
+    fs.writeFileSync(resolvedPath, buffer);
     res.json({
       success: true,
       fileUrl: `/uploads/${safeName}`,
@@ -172,6 +224,172 @@ app.post('/api/upload', (req, res) => {
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// CORS-Free Google Apps Script Proxy Endpoints (Code.gs v2.0 Bridge)
+app.post('/api/gdrive/check-version', async (req, res) => {
+  const db = loadDb();
+  const targetUrl = String(req.body?.webAppUrl || db.webAppUrl || '').trim();
+  if (!targetUrl) {
+    return res.json({
+      success: false,
+      isConnected: false,
+      isV2: false,
+      version: '-',
+      message: 'URL Web App Google Apps Script (/exec) belum diisi.'
+    });
+  }
+
+  try {
+    assertAllowedGoogleUrl(targetUrl);
+    const separator = targetUrl.includes('?') ? '&' : '?';
+    const pingUrl = `${targetUrl}${separator}action=ping&t=${Date.now()}`;
+    const resp = await fetch(pingUrl, { method: 'GET', redirect: 'follow' });
+    const text = await resp.text();
+
+    if (text.includes('<html') || text.includes('ServiceLogin') || text.includes('accounts.google.com')) {
+      return res.json({
+        success: false,
+        isConnected: false,
+        isV2: false,
+        version: 'Unauthorized',
+        message: 'Web App Apps Script meminta login Google. Pastikan Deploy diatur ke "Who has access: Anyone".'
+      });
+    }
+
+    const json = JSON.parse(text);
+    const ver = String(json.version || '1.0');
+    const caps = Array.isArray(json.capabilities) ? json.capabilities : [];
+    const isV2 = Boolean(json.success) && (ver.startsWith('2') || caps.includes('sync_pm_table'));
+
+    return res.json({
+      success: Boolean(json.success),
+      isConnected: Boolean(json.success),
+      isV2,
+      version: ver,
+      capabilities: caps,
+      message: isV2
+        ? `Code.gs v${ver} Aktif & Siap Isi Sheet (${json.timestamp || 'Online'})`
+        : `Terhubung ke Apps Script v${ver}, namun belum mendukung Code.gs v2.0 (sync_pm_table). Perbarui Code.gs Anda.`
+    });
+  } catch (err: any) {
+    return res.json({
+      success: false,
+      isConnected: false,
+      isV2: false,
+      version: '-',
+      message: `Gagal memeriksa versi Code.gs: ${err.message}`
+    });
+  }
+});
+
+app.post('/api/gdrive/sync-sheet', async (req, res) => {
+  const db = loadDb();
+  const targetUrl = String(req.body?.webAppUrl || db.webAppUrl || '').trim();
+  const rawSheet = String(req.body?.spreadsheetId || '').trim();
+  const spreadsheetId = extractSheetIdFromAny(rawSheet);
+
+  if (!targetUrl) {
+    return res.status(400).json({
+      success: false,
+      message: 'URL Web App Google Apps Script (/exec) belum diisi.'
+    });
+  }
+  if (!spreadsheetId || spreadsheetId.length < 10) {
+    return res.status(400).json({
+      success: false,
+      message: 'Link atau ID Google Spreadsheet untuk modul ini belum valid.'
+    });
+  }
+
+  try {
+    assertAllowedGoogleUrl(targetUrl);
+
+    const payload = {
+      action: 'sync_pm_table',
+      spreadsheetId,
+      sheetName: String(req.body?.sheetName || 'Data_Project_HK'),
+      moduleName: String(req.body?.moduleName || ''),
+      sortOrder: req.body?.sortOrder === 'desc' ? 'desc' : 'asc',
+      timezone: 'Asia/Makassar',
+      driveFolderId: String(req.body?.driveFolderId || db.driveFolderId || ''),
+      headers: Array.isArray(req.body?.headers) ? req.body.headers : [],
+      dateColumnIndices: Array.isArray(req.body?.dateColumnIndices) ? req.body.dateColumnIndices : [],
+      rows: Array.isArray(req.body?.rows) ? req.body.rows : []
+    };
+
+    const separator = targetUrl.includes('?') ? '&' : '?';
+    const resp = await fetch(`${targetUrl}${separator}action=sync_pm_table`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      redirect: 'follow'
+    });
+
+    const text = await resp.text();
+    if (text.includes('<html') || text.includes('ServiceLogin') || text.includes('accounts.google.com')) {
+      return res.json({
+        success: false,
+        message: 'Akses ditolak oleh Google Apps Script. Pastikan deployment Web App diatur ke "Execute as: Me" dan "Who has access: Anyone".'
+      });
+    }
+
+    try {
+      const json = JSON.parse(text);
+      return res.json(json);
+    } catch {
+      return res.json({
+        success: false,
+        message: 'Respon Apps Script bukan JSON valid. Pastikan Anda sudah Deploy versi terbaru Code.gs v2.0.'
+      });
+    }
+  } catch (err: any) {
+    return res.json({
+      success: false,
+      message: `Proxy Sync Gagal: ${err.message}`
+    });
+  }
+});
+
+app.post('/api/gdrive/upload-photo', async (req, res) => {
+  const db = loadDb();
+  const targetUrl = String(req.body?.webAppUrl || db.webAppUrl || '').trim();
+  const { base64Data, fileName, mimeType, folderId } = req.body || {};
+
+  if (!base64Data || typeof base64Data !== 'string') {
+    return res.status(400).json({ success: false, message: 'Data foto kosong.' });
+  }
+  if (!targetUrl) {
+    return res.status(400).json({ success: false, message: 'URL Web App Apps Script (/exec) belum diisi.' });
+  }
+
+  try {
+    assertAllowedGoogleUrl(targetUrl);
+    const separator = targetUrl.includes('?') ? '&' : '?';
+    const payload = {
+      action: 'uploadFileToDrive',
+      base64Data,
+      fileName: path.basename(String(fileName || `hk-foto-${Date.now()}.jpg`)),
+      mimeType: String(mimeType || 'image/jpeg'),
+      folderId: String(folderId || db.driveFolderId || '')
+    };
+
+    const resp = await fetch(`${targetUrl}${separator}action=uploadFileToDrive`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      redirect: 'follow'
+    });
+
+    const text = await resp.text();
+    const json = JSON.parse(text);
+    return res.json(json);
+  } catch (err: any) {
+    return res.json({
+      success: false,
+      message: `Gagal upload ke Google Drive via proxy: ${err.message}`
+    });
   }
 });
 

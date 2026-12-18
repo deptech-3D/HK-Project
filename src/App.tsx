@@ -11,7 +11,7 @@ import { GoogleSyncModal } from './components/GoogleSyncModal';
 import { HomeDashboardView } from './components/HomeDashboardView';
 import { BottomNav } from './components/BottomNav';
 import { DeleteConfirmationModal } from './components/DeleteConfirmationModal';
-import { HousekeepingProject, UserAccount } from './types';
+import { HousekeepingProject, SheetSortOrder, UserAccount } from './types';
 import {
   INITIAL_PROJECTS,
   INITIAL_USERS,
@@ -21,7 +21,9 @@ import {
   calculateRemainingDays,
   normalizeDateToISO,
   computeChecklistProgress,
-  PROJECT_ALERT_DAYS
+  PROJECT_ALERT_DAYS,
+  getAllActiveHkModules,
+  buildModuleSyncPayload
 } from './utils/projectUtils';
 import {
   getStoredWebAppUrl,
@@ -35,6 +37,7 @@ import {
   extractDriveFolderId,
   fetchUsersFromGoogleSheets,
   saveUserToGoogleSheets,
+  syncModuleSheetViaProxy,
   SyncStatus
 } from './services/googleSyncService';
 import {
@@ -113,8 +116,32 @@ export default function App() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
   const [driveFolderId, setDriveFolderId] = useState<string>(() => localStorage.getItem('hkpro_drive_folder') || '');
+  const [moduleSheetLinks, setModuleSheetLinks] = useState<Record<string, string>>(() => {
+    try {
+      const saved = localStorage.getItem('hkpro_module_sheet_links');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [sheetSortOrder, setSheetSortOrder] = useState<SheetSortOrder>(() => {
+    return localStorage.getItem('hkpro_sheet_sort_order') === 'desc' ? 'desc' : 'asc';
+  });
+  const [customModules, setCustomModules] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('hkpro_custom_modules');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [propertyName, setPropertyName] = useState<string>(() => localStorage.getItem('hkpro_property_name') || 'Midtown Hotel Samarinda');
   const [bannerImageUrl, setBannerImageUrl] = useState<string>(() => localStorage.getItem('hkpro_banner_url') || '');
+
+  const activeModules = React.useMemo(
+    () => getAllActiveHkModules(projects, customModules),
+    [projects, customModules]
+  );
 
   const [activeTab, setActiveTab] = useState<string>('home');
   const [tabStack, setTabStack] = useState<string[]>(['home']);
@@ -407,6 +434,18 @@ export default function App() {
           setDriveFolderId(srvCfg.driveFolderId);
           localStorage.setItem('hkpro_drive_folder', srvCfg.driveFolderId);
         }
+        if (srvCfg.moduleSheetLinks && typeof srvCfg.moduleSheetLinks === 'object') {
+          setModuleSheetLinks(srvCfg.moduleSheetLinks);
+          localStorage.setItem('hkpro_module_sheet_links', JSON.stringify(srvCfg.moduleSheetLinks));
+        }
+        if (srvCfg.sheetSortOrder === 'asc' || srvCfg.sheetSortOrder === 'desc') {
+          setSheetSortOrder(srvCfg.sheetSortOrder);
+          localStorage.setItem('hkpro_sheet_sort_order', srvCfg.sheetSortOrder);
+        }
+        if (Array.isArray(srvCfg.customModules)) {
+          setCustomModules(srvCfg.customModules);
+          localStorage.setItem('hkpro_custom_modules', JSON.stringify(srvCfg.customModules));
+        }
         if (srvCfg.propertyName) {
           setPropertyName(srvCfg.propertyName);
           localStorage.setItem('hkpro_property_name', srvCfg.propertyName);
@@ -523,12 +562,40 @@ export default function App() {
     showToast('Nama Property & Banner HK-PRO berhasil diperbarui!', 'success');
   };
 
+  const handleSaveModuleLinks = async (
+    links: Record<string, string>,
+    sortOrder: SheetSortOrder,
+    nextCustomModules: string[]
+  ): Promise<boolean> => {
+    try {
+      setModuleSheetLinks(links);
+      setSheetSortOrder(sortOrder);
+      setCustomModules(nextCustomModules);
+      localStorage.setItem('hkpro_module_sheet_links', JSON.stringify(links));
+      localStorage.setItem('hkpro_sheet_sort_order', sortOrder);
+      localStorage.setItem('hkpro_custom_modules', JSON.stringify(nextCustomModules));
+      await saveServerConfig(undefined, undefined, undefined, undefined, undefined, {
+        moduleSheetLinks: links,
+        sheetSortOrder: sortOrder,
+        customModules: nextCustomModules
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const handleSaveAdminConfig = async (
     newUrl: string,
     newFolderId: string,
     newSpreadsheetUrl?: string,
     newPropertyName?: string,
-    newBannerUrl?: string
+    newBannerUrl?: string,
+    extra?: {
+      moduleSheetLinks?: Record<string, string>;
+      sheetSortOrder?: SheetSortOrder;
+      customModules?: string[];
+    }
   ): Promise<boolean> => {
     try {
       setWebAppUrl(newUrl);
@@ -541,6 +608,19 @@ export default function App() {
       setDriveFolderId(cleanFolder);
       localStorage.setItem('hkpro_drive_folder', cleanFolder);
 
+      if (extra?.moduleSheetLinks !== undefined) {
+        setModuleSheetLinks(extra.moduleSheetLinks);
+        localStorage.setItem('hkpro_module_sheet_links', JSON.stringify(extra.moduleSheetLinks));
+      }
+      if (extra?.sheetSortOrder) {
+        setSheetSortOrder(extra.sheetSortOrder);
+        localStorage.setItem('hkpro_sheet_sort_order', extra.sheetSortOrder);
+      }
+      if (extra?.customModules !== undefined) {
+        setCustomModules(extra.customModules);
+        localStorage.setItem('hkpro_custom_modules', JSON.stringify(extra.customModules));
+      }
+
       if (newPropertyName !== undefined) {
         const cleanProp = newPropertyName.trim() || 'Midtown Hotel Samarinda';
         setPropertyName(cleanProp);
@@ -550,7 +630,7 @@ export default function App() {
         setBannerImageUrl(newBannerUrl);
         localStorage.setItem('hkpro_banner_url', newBannerUrl);
       }
-      await saveServerConfig(newUrl, cleanFolder, newSpreadsheetUrl, newPropertyName, newBannerUrl);
+      await saveServerConfig(newUrl, cleanFolder, newSpreadsheetUrl, newPropertyName, newBannerUrl, extra);
       showToast('Konfigurasi HK-PRO berhasil disimpan permanen!', 'success');
       return true;
     } catch (err: any) {
@@ -558,6 +638,35 @@ export default function App() {
       return false;
     }
   };
+
+  // Auto-sync senyap di background ke Google Sheet modul terkait via Code.gs v2.0 (/api/gdrive/sync-sheet)
+  const syncModuleSheetSilently = useCallback(
+    (categoryName: string | undefined, latestProjects: HousekeepingProject[]) => {
+      const targetWebApp = (webAppUrl || '').trim();
+      const modKey = (categoryName || 'Lainnya').trim();
+      const targetSheet = (moduleSheetLinks[modKey] || '').trim();
+      if (!targetWebApp || !targetSheet || targetSheet.length < 10) return;
+
+      const payload = buildModuleSyncPayload(
+        modKey,
+        latestProjects,
+        targetSheet,
+        sheetSortOrder,
+        driveFolderId,
+        customModules
+      );
+      syncModuleSheetViaProxy(targetWebApp, payload)
+        .then((res) => {
+          if (res.success) {
+            setLastSyncedAt(new Date().toLocaleTimeString('id-ID'));
+          }
+        })
+        .catch(() => {
+          // Silent background sync: do not disrupt operator workflow
+        });
+    },
+    [webAppUrl, moduleSheetLinks, sheetSortOrder, driveFolderId, customModules]
+  );
 
   const handleSyncUsers = async () => {
     const targetUrl = webAppUrl || spreadsheetUrl;
@@ -677,6 +786,7 @@ export default function App() {
     fileData?: { name: string; size: string; base64: string }
   ) => {
     if (editingProject) {
+      const prevCategory = editingProject.category;
       const updated = projects.map((item) => {
         if (item.id === editingProject.id) {
           return {
@@ -684,7 +794,7 @@ export default function App() {
             ...data,
             fileName: fileData ? fileData.name : item.fileName,
             fileSize: fileData ? fileData.size : item.fileSize,
-            updatedAt: new Date().toISOString().slice(0, 16).replace('T', ' ')
+            updatedAt: new Date().toISOString()
           } as HousekeepingProject;
         }
         return item;
@@ -693,7 +803,13 @@ export default function App() {
       saveServerProjects(updated);
       showToast(`Project "${data.projectName}" berhasil diperbarui!`, 'success');
 
-      if (webAppUrl) {
+      const nextCategory = data.category || prevCategory;
+      syncModuleSheetSilently(nextCategory, updated);
+      if (prevCategory && prevCategory !== nextCategory) {
+        syncModuleSheetSilently(prevCategory, updated);
+      }
+
+      if (webAppUrl && spreadsheetUrl) {
         saveProjectToGoogleSheets(webAppUrl, { ...data, id: editingProject.id });
       }
     } else {
@@ -704,6 +820,7 @@ export default function App() {
         areaCode: data.areaCode || 'Area Umum',
         category: data.category || 'Deep Cleaning Kamar',
         teamOrVendor: data.teamOrVendor || 'Tim Housekeeping',
+        shift: data.shift || 'Shift Pagi',
         startDate: data.startDate || new Date().toISOString().slice(0, 10),
         dueDate: data.dueDate || new Date().toISOString().slice(0, 10),
         priority: data.priority || 'Sedang',
@@ -712,27 +829,33 @@ export default function App() {
         picName: data.picName || 'Supervisor HK',
         picEmail: data.picEmail || 'hk.spv@midtownhotel.co.id',
         fileUrl: data.fileUrl || '',
+        afterFileUrl: data.afterFileUrl || '',
         fileName: fileData ? fileData.name : data.fileName || '',
         fileSize: fileData ? fileData.size : '',
         status: data.status || 'Belum Dikerjakan',
         notes: data.notes || '',
         lastNotifSent: '-',
-        createdAt: new Date().toISOString().slice(0, 10)
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
       };
       const nextList = [newItem, ...projects];
       setProjects(nextList);
       saveServerProjects(nextList);
       showToast(`Project baru "${newItem.projectName}" berhasil dibuat!`, 'success');
 
-      if (webAppUrl) {
+      syncModuleSheetSilently(newItem.category, nextList);
+
+      if (webAppUrl && spreadsheetUrl) {
         saveProjectToGoogleSheets(webAppUrl, newItem);
       }
     }
   };
 
   const handleToggleChecklistItem = (projectId: string, itemId: string) => {
+    let changedCategory: string | undefined;
     const updated = projects.map((proj) => {
       if (proj.id !== projectId || !proj.checklist) return proj;
+      changedCategory = proj.category;
       const nextChecklist = proj.checklist.map((c) =>
         c.id === itemId ? { ...c, done: !c.done } : c
       );
@@ -748,11 +871,14 @@ export default function App() {
         checklist: nextChecklist,
         progressPercent: nextPct,
         status: nextStatus,
-        updatedAt: new Date().toISOString().slice(0, 16).replace('T', ' ')
+        updatedAt: new Date().toISOString()
       };
     });
     setProjects(updated);
     saveServerProjects(updated);
+    if (changedCategory) {
+      syncModuleSheetSilently(changedCategory, updated);
+    }
   };
 
   const handleDeleteProject = (project: HousekeepingProject) => {
@@ -768,12 +894,16 @@ export default function App() {
     setIsDeleting(true);
     const targetId = deletingProject.id;
     const targetName = deletingProject.projectName;
+    const targetCategory = deletingProject.category;
 
-    setProjects((prev) => prev.filter((p) => p.id !== targetId));
+    const remainingProjects = projects.filter((p) => p.id !== targetId);
+    setProjects(remainingProjects);
     deleteServerProject(targetId);
     showToast(`Project "${targetName}" berhasil dihapus.`, 'info');
 
-    if (webAppUrl) {
+    syncModuleSheetSilently(targetCategory, remainingProjects);
+
+    if (webAppUrl && spreadsheetUrl) {
       try {
         await deleteProjectFromGoogleSheets(webAppUrl, targetId);
       } catch (err) {
@@ -967,6 +1097,7 @@ export default function App() {
           <ProjectTable
             projects={projects}
             currentUser={currentUser}
+            availableModules={activeModules}
             onAddProject={handleAddProjectClick}
             onEditProject={handleEditProjectClick}
             onDeleteProject={handleDeleteProject}
@@ -994,18 +1125,21 @@ export default function App() {
           <UserManagementView
             users={users}
             currentUser={currentUser}
+            projects={projects}
             onAddUser={handleAddUser}
             onUpdateUser={handleUpdateUser}
             onDeleteUser={handleDeleteUser}
             webAppUrl={webAppUrl}
             spreadsheetUrl={spreadsheetUrl}
             driveFolderId={driveFolderId}
+            moduleSheetLinks={moduleSheetLinks}
+            sheetSortOrder={sheetSortOrder}
+            customModules={customModules}
             propertyName={propertyName}
             bannerImageUrl={bannerImageUrl}
             onSaveConfig={handleSaveAdminConfig}
-            onSyncAll={handleSyncAll}
-            onSyncProjects={() => performSync(false)}
-            onSyncUsers={handleSyncUsers}
+            onSaveModuleLinks={handleSaveModuleLinks}
+            onNavigateCodeExport={() => handleNavigateTab('code-export')}
             isSyncing={isSyncing}
             lastSyncedAt={lastSyncedAt}
             projectCount={projects.length}
@@ -1026,6 +1160,7 @@ export default function App() {
         onSave={handleSaveProject}
         editProject={editingProject}
         templatePrefill={templatePrefill}
+        availableModules={activeModules}
         webAppUrl={webAppUrl}
         driveFolderId={driveFolderId}
         onSaveDriveFolderId={handleSaveDriveFolderId}

@@ -1,29 +1,43 @@
 export const CODE_GS_TEMPLATE = `/**
  * =========================================================================
  * HK-PRO - HOUSEKEEPING PROJECT & PREVENTIVE MAINTENANCE HUB
- * Backend Engine: Google Sheets + Google Drive + GmailApp + Time-driven Trigger
+ * Google Apps Script Bridge v2.0 (Google Sheets Per Modul + Google Drive)
+ * Tanpa Google Cloud OAuth - Zona Waktu WITA (Asia/Makassar)
  * =========================================================================
  */
 
 const CONFIG = {
-  // ID Spreadsheet BARU khusus Housekeeping (terpisah dari spreadsheet lain)
-  SPREADSHEET_ID: 'GANTI_DENGAN_SPREADSHEET_ID_HK_ANDA',
+  // Versi Bridge Apps Script
+  VERSION: '2.0',
 
-  // ID Folder Google Drive BARU khusus Foto Before/After Housekeeping
+  // ID Folder Google Drive BARU khusus Foto Dokumentasi & Temuan Housekeeping
   DRIVE_FOLDER_ID: 'GANTI_DENGAN_FOLDER_ID_DRIVE_HK_ANDA',
+
+  // Opsional: ID Spreadsheet default jika menjalankan single-sheet atau trigger email
+  SPREADSHEET_ID: 'GANTI_DENGAN_SPREADSHEET_ID_HK_ANDA',
 
   // Email Executive Housekeeper / Admin untuk tembusan (CC) pengingat
   ADMIN_EMAIL: 'hk.admin@midtownhotel.co.id',
 
-  // Nama Sheet di Google Spreadsheet HK-PRO
+  // Nama Sheet default pada mode single-sheet
   SHEET_PROJECTS: 'Data_Project_HK',
   SHEET_USERS: 'Users',
+
+  // Zona Waktu Default Indonesia Tengah (WITA)
+  TIMEZONE: 'Asia/Makassar',
 
   // Ambang batas pengingat jadwal (H-14 = 14 hari sebelum target selesai)
   REMINDER_DAYS_THRESHOLD: 14
 };
 
-function getAppSpreadsheet() {
+function getAppSpreadsheet(overrideId) {
+  if (overrideId && String(overrideId).trim().length > 10) {
+    var clean = String(overrideId).trim();
+    var m = clean.match(/\\/spreadsheets\\/d\\/([a-zA-Z0-9-_]+)/);
+    var finalId = m ? m[1] : clean;
+    return SpreadsheetApp.openById(finalId);
+  }
+
   try {
     var activeSs = SpreadsheetApp.getActiveSpreadsheet();
     if (activeSs && activeSs.getId()) {
@@ -36,7 +50,7 @@ function getAppSpreadsheet() {
     return SpreadsheetApp.openById(String(id).trim());
   }
 
-  throw new Error('SPREADSHEET_ID HK-PRO belum diatur di Code.gs baris 10.');
+  throw new Error('Spreadsheet ID tujuan belum diberikan atau belum diatur di Code.gs v2.0.');
 }
 
 function doGet(e) {
@@ -44,8 +58,18 @@ function doGet(e) {
     var action = e.parameter.action;
     var result = { success: false, message: 'Action tidak dikenal' };
 
-    if (action === 'getProjects') {
-      result = getProjects();
+    if (action === 'ping' || action === 'version') {
+      result = {
+        success: true,
+        version: CONFIG.VERSION,
+        bridge: 'HK-PRO Google Drive & Sheets Bridge v2.0',
+        timezone: CONFIG.TIMEZONE,
+        driveFolderId: CONFIG.DRIVE_FOLDER_ID,
+        capabilities: ['sync_pm_table', 'uploadFileToDrive', 'getProjects', 'saveProjectData', 'deleteProject'],
+        timestamp: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'dd/MM/yyyy HH:mm:ss') + ' WITA'
+      };
+    } else if (action === 'getProjects') {
+      result = getProjects(e.parameter.spreadsheetId);
     } else if (action === 'getUsers') {
       result = getUsers();
     } else if (action === 'checkLogin') {
@@ -54,8 +78,6 @@ function doGet(e) {
       result = deleteProject(e.parameter.id);
     } else if (action === 'triggerReminder') {
       result = sendProjectReminder();
-    } else if (action === 'ping') {
-      result = { success: true, message: 'HK-PRO Google Apps Script API Aktif!', timestamp: new Date().toISOString() };
     }
 
     return ContentService.createTextOutput(JSON.stringify(result))
@@ -65,16 +87,15 @@ function doGet(e) {
   try {
     return HtmlService.createTemplateFromFile('Index')
       .evaluate()
-      .setTitle('HK-PRO - Housekeeping Project Hub')
+      .setTitle('HK-PRO - Bridge Google Sheets & Drive v2.0')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1.0')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   } catch (err) {
-    return HtmlService.createHtmlOutput(
-      '<div style="font-family:sans-serif;padding:28px;max-width:520px;margin:40px auto;border:1px solid #cbd5e1;border-radius:14px;">' +
-      '<h2 style="color:#0b3b3c;margin:0 0 8px 0;">HK-PRO API Aktif!</h2>' +
-      '<p style="color:#475569;font-size:14px;">Endpoint REST API Google Apps Script siap digunakan untuk sinkronisasi Data_Project_HK.</p>' +
-      '</div>'
-    );
+    return ContentService.createTextOutput(JSON.stringify({
+      success: true,
+      version: CONFIG.VERSION,
+      message: 'HK-PRO Code.gs v2.0 Aktif (Jembatan Drive + Multi-Sheet Siap).'
+    })).setMimeType(ContentService.MimeType.JSON);
   }
 }
 
@@ -94,7 +115,17 @@ function doPost(e) {
     var action = postData.action || (e && e.parameter && e.parameter.action);
     var result = { success: false, message: 'Action POST tidak dikenal' };
 
-    if (action === 'saveProjectData') {
+    if (action === 'sync_pm_table') {
+      result = syncModuleTableV2(postData);
+    } else if (action === 'ping' || action === 'version') {
+      result = {
+        success: true,
+        version: CONFIG.VERSION,
+        bridge: 'HK-PRO Google Drive & Sheets Bridge v2.0',
+        capabilities: ['sync_pm_table', 'uploadFileToDrive', 'getProjects', 'saveProjectData', 'deleteProject'],
+        timestamp: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'dd/MM/yyyy HH:mm:ss') + ' WITA'
+      };
+    } else if (action === 'saveProjectData') {
       result = saveProjectData(postData.projectData || postData);
     } else if (action === 'batchSaveProjects') {
       result = batchSaveProjects(postData.projects || postData.data || []);
@@ -113,6 +144,173 @@ function doPost(e) {
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ success: false, message: 'Error server: ' + err.toString() }))
       .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+/**
+ * Mengubah string tanggal YYYY-MM-DD / DD/MM/YYYY menjadi objek Date asli zona WITA
+ */
+function parseToRealWitaDate(val) {
+  if (!val) return '';
+  if (Object.prototype.toString.call(val) === '[object Date]' && !isNaN(val.getTime())) {
+    return val;
+  }
+  var str = String(val).trim();
+  if (!str || str === '-') return '';
+
+  // Match ISO YYYY-MM-DD
+  var iso = str.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+  if (iso) {
+    var y = parseInt(iso[1], 10);
+    var m = parseInt(iso[2], 10) - 1;
+    var d = parseInt(iso[3], 10);
+    return new Date(y, m, d, 8, 0, 0);
+  }
+
+  // Match DD/MM/YYYY
+  var dmy = str.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/);
+  if (dmy) {
+    return new Date(parseInt(dmy[3], 10), parseInt(dmy[2], 10) - 1, parseInt(dmy[1], 10), 8, 0, 0);
+  }
+
+  return str;
+}
+
+/**
+ * Engine Utama Code.gs v2.0: Menulis & memformat Sheet per modul secara otomatis
+ * - Menulis kolom tanggal sebagai objek Date asli dengan format dd"/"mm"/"yyyy (WITA)
+ * - Header ditebalkan, berwarna #0b3b3c, dibekukan (setFrozenRows(1))
+ * - Garis tabel solid, warna selang-seling rapi, lebar kolom otomatis
+ * - Filter Klik aktif (fullRange.createFilter())
+ */
+function syncModuleTableV2(payload) {
+  try {
+    var ss = getAppSpreadsheet(payload.spreadsheetId || payload.spreadsheetUrl);
+    var sheetName = String(payload.sheetName || CONFIG.SHEET_PROJECTS).slice(0, 95);
+    var headers = Array.isArray(payload.headers) ? payload.headers : [];
+    var rows = Array.isArray(payload.rows) ? payload.rows : [];
+    var dateCols = Array.isArray(payload.dateColumnIndices) ? payload.dateColumnIndices : [];
+
+    if (headers.length === 0) {
+      return { success: false, version: CONFIG.VERSION, message: 'Header kolom tidak boleh kosong.' };
+    }
+
+    var sheet = ss.getSheetByName(sheetName);
+    if (!sheet) {
+      sheet = ss.insertSheet(sheetName);
+    }
+
+    // Lepas filter lama sebelum menulis ulang agar tidak bentrok
+    var existingFilter = sheet.getFilter();
+    if (existingFilter) {
+      existingFilter.remove();
+    }
+
+    // Bersihkan isi & format lama di tab modul
+    sheet.clearContents();
+    sheet.clearFormats();
+
+    var numCols = headers.length;
+
+    // Tulis & format Baris 1 (Header)
+    var headerRange = sheet.getRange(1, 1, 1, numCols);
+    headerRange.setValues([headers]);
+    headerRange
+      .setBackground('#0b3b3c')
+      .setFontColor('#ffffff')
+      .setFontWeight('bold')
+      .setFontSize(10)
+      .setHorizontalAlignment('center')
+      .setVerticalAlignment('middle')
+      .setWrap(true);
+    sheet.setRowHeight(1, 34);
+    sheet.setFrozenRows(1);
+
+    // Konversi baris data + objek Date asli untuk kolom tanggal
+    var formattedRows = [];
+    for (var r = 0; r < rows.length; r++) {
+      var srcRow = Array.isArray(rows[r]) ? rows[r] : [];
+      var outRow = [];
+      for (var c = 0; c < numCols; c++) {
+        var cellVal = c < srcRow.length ? srcRow[c] : '';
+        if (dateCols.indexOf(c) !== -1) {
+          outRow.push(parseToRealWitaDate(cellVal));
+        } else {
+          outRow.push(cellVal === null || cellVal === undefined ? '' : cellVal);
+        }
+      }
+      formattedRows.push(outRow);
+    }
+
+    if (formattedRows.length > 0) {
+      var dataRange = sheet.getRange(2, 1, formattedRows.length, numCols);
+      dataRange.setValues(formattedRows);
+      dataRange
+        .setVerticalAlignment('middle')
+        .setFontSize(10)
+        .setWrap(true);
+
+      // Warna selang-seling baris data
+      var bgColors = [];
+      for (var rIdx = 0; rIdx < formattedRows.length; rIdx++) {
+        var rowBg = rIdx % 2 === 0 ? '#ffffff' : '#f8fafc';
+        var rowArr = [];
+        for (var cIdx = 0; cIdx < numCols; cIdx++) {
+          rowArr.push(rowBg);
+        }
+        bgColors.push(rowArr);
+      }
+      dataRange.setBackgrounds(bgColors);
+
+      // Format kolom tanggal sebagai dd"/"mm"/"yyyy
+      for (var dIdx = 0; dIdx < dateCols.length; dIdx++) {
+        var col1Based = Number(dateCols[dIdx]) + 1;
+        if (col1Based >= 1 && col1Based <= numCols) {
+          sheet.getRange(2, col1Based, formattedRows.length, 1)
+            .setNumberFormat('dd"/"mm"/"yyyy')
+            .setHorizontalAlignment('center');
+        }
+      }
+
+      // Rata tengah kolom No (kolom 1)
+      sheet.getRange(2, 1, formattedRows.length, 1).setHorizontalAlignment('center');
+    }
+
+    // Garis tabel (border) & Filter Klik pada seluruh area tabel
+    var totalRows = Math.max(1, formattedRows.length + 1);
+    var fullRange = sheet.getRange(1, 1, totalRows, numCols);
+    fullRange.setBorder(true, true, true, true, true, true, '#cbd5e1', SpreadsheetApp.BorderStyle.SOLID);
+
+    // Aktifkan Filter Klik pada Baris Header
+    fullRange.createFilter();
+
+    // Atur lebar kolom otomatis rapi dengan batas aman
+    for (var col = 1; col <= numCols; col++) {
+      sheet.autoResizeColumn(col);
+      var currentW = sheet.getColumnWidth(col);
+      if (col === 1) {
+        sheet.setColumnWidth(col, Math.max(52, Math.min(currentW + 12, 80)));
+      } else {
+        sheet.setColumnWidth(col, Math.max(115, Math.min(currentW + 18, 340)));
+      }
+    }
+
+    return {
+      success: true,
+      version: CONFIG.VERSION,
+      moduleName: payload.moduleName || sheetName,
+      sheetName: sheet.getName(),
+      spreadsheetUrl: ss.getUrl(),
+      rowsWritten: formattedRows.length,
+      updatedAtWita: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'dd/MM/yyyy HH:mm:ss') + ' WITA',
+      message: 'Berhasil mengisi ' + formattedRows.length + ' baris ke tab "' + sheet.getName() + '" (Code.gs v2.0).'
+    };
+  } catch (err) {
+    return {
+      success: false,
+      version: CONFIG.VERSION,
+      message: 'Gagal menulis Google Sheet: ' + err.toString()
+    };
   }
 }
 
