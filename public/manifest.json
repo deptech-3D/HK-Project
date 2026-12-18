@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "HK-PRO - Housekeeping Project Hotel",
+  "short_name": "HK-PRO",
+  "description": "Sistem Monitoring Project, Checklist SOP, & Preventive Maintenance Housekeeping Hotel",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#062324",
+  "theme_color": "#0b3b3c",
+  "icons": [
+    {
+      "src": "/hkpro-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "/hkpro-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "maskable"
+    }
+  ]
+}

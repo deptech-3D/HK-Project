@@ -1,0 +1,177 @@
+{
+  "projects": [
+    {
+      "id": "HKP-2026-001",
+      "projectName": "Deep Cleaning & Descaling Kamar Lantai 3 (301–310)",
+      "areaCode": "Lt. 3 · Kamar 301–310",
+      "category": "Deep Cleaning Kamar",
+      "teamOrVendor": "Tim Room Attendant Shift Pagi",
+      "startDate": "2026-12-10",
+      "dueDate": "2026-12-26",
+      "remainingDays": 8,
+      "priority": "Tinggi",
+      "progressPercent": 60,
+      "checklist": [
+        { "id": "c1", "label": "Stripping linen & vakum matras serta headboard", "done": true },
+        { "id": "c2", "label": "Descaling kerak kaca shower, keran & nat keramik", "done": true },
+        { "id": "c3", "label": "Pembersihan grill AC, exhaust fan & lampu plafon", "done": true },
+        { "id": "c4", "label": "Polishing furnitur kayu & pintu kamar", "done": false },
+        { "id": "c5", "label": "Inspeksi QC Supervisor & foto Before/After", "done": false }
+      ],
+      "picName": "Rina Kusuma (Floor Supervisor)",
+      "picEmail": "hk.spv@midtownhotel.co.id",
+      "fileUrl": "",
+      "status": "Dalam Proses",
+      "notes": "Kamar 301–306 sudah selesai & ready for sale. Sisa 4 kamar dikerjakan saat status Vacant Dirty.",
+      "lastNotifSent": "-"
+    },
+    {
+      "id": "HKP-2026-002",
+      "projectName": "Kristalisasi & Buffing Lantai Marmer Lobby Utama",
+      "areaCode": "Lt. 1 · Lobby & Lift Foyer",
+      "category": "Public Area & Marble",
+      "teamOrVendor": "Public Area Team",
+      "startDate": "2026-12-15",
+      "dueDate": "2026-12-22",
+      "remainingDays": 4,
+      "priority": "Tinggi",
+      "progressPercent": 25,
+      "checklist": [
+        { "id": "c1", "label": "Sterilisasi zona kerja malam (00.00–05.00 WITA)", "done": true },
+        { "id": "c2", "label": "Stripping wax lama & wet scrubbing marmer", "done": false },
+        { "id": "c3", "label": "Aplikasi powder crystallizer & buffing", "done": false },
+        { "id": "c4", "label": "Dry buffing high-gloss & inspeksi pagi", "done": false }
+      ],
+      "picName": "Andi Pratama (Public Area Leader)",
+      "picEmail": "hk.admin@midtownhotel.co.id",
+      "fileUrl": "",
+      "status": "Dalam Proses",
+      "notes": "Dikerjakan bertahap pada jam operasional malam agar tidak mengganggu tamu check-in.",
+      "lastNotifSent": "-"
+    },
+    {
+      "id": "HKP-2026-003",
+      "projectName": "Shampooing Karpet Grand Ballroom & Pre-Function",
+      "areaCode": "Lt. 2 · Ballroom & Pre-Function",
+      "category": "Carpet & Upholstery",
+      "teamOrVendor": "Tim Houseman & Upholstery",
+      "startDate": "2026-12-01",
+      "dueDate": "2026-12-15",
+      "remainingDays": -3,
+      "priority": "Tinggi",
+      "progressPercent": 75,
+      "checklist": [
+        { "id": "c1", "label": "Dry vacuum seluruh permukaan karpet", "done": true },
+        { "id": "c2", "label": "Spotting treatment noda makanan/minuman", "done": true },
+        { "id": "c3", "label": "Rotary shampooing & extraction", "done": true },
+        { "id": "c4", "label": "Pengeringan blower & QC akhir sebelum event", "done": false }
+      ],
+      "picName": "Dedi Setiawan (Houseman Leader)",
+      "picEmail": "hk.spv@midtownhotel.co.id",
+      "fileUrl": "",
+      "status": "Menunggu QC",
+      "notes": "Area utama sudah kering; tinggal pengecekan ulang area sudut pintu masuk oleh Executive Housekeeper.",
+      "lastNotifSent": "-"
+    },
+    {
+      "id": "HKP-2026-004",
+      "projectName": "Laundering Gordyn & Vitrase Kamar Suite Lt. 6",
+      "areaCode": "Lt. 6 · Suite Rooms",
+      "category": "Linen & Curtain",
+      "teamOrVendor": "Tim Laundry & Seamstress",
+      "startDate": "2026-12-20",
+      "dueDate": "2027-01-12",
+      "remainingDays": 25,
+      "priority": "Sedang",
+      "progressPercent": 0,
+      "checklist": [
+        { "id": "c1", "label": "Pelepasan gordyn & pelabelan nomor kamar", "done": false },
+        { "id": "c2", "label": "Cek rel, roda pengait & jahitan tepi", "done": false },
+        { "id": "c3", "label": "Pencucian & steaming standar fabric", "done": false },
+        { "id": "c4", "label": "Pemasangan ulang & cek kerapihan", "done": false }
+      ],
+      "picName": "Siti Aminah (Laundry Supervisor)",
+      "picEmail": "hk.admin@midtownhotel.co.id",
+      "fileUrl": "",
+      "status": "Belum Dikerjakan",
+      "notes": "Koordinasi dengan Front Office untuk block kamar Suite secara bergantian.",
+      "lastNotifSent": "-"
+    },
+    {
+      "id": "HKP-2026-005",
+      "projectName": "Mattress Flipping & UV Sanitizing Kuartal IV",
+      "areaCode": "Lt. 5 · Kamar 501–520",
+      "category": "Linen & Curtain",
+      "teamOrVendor": "Tim Room Attendant Lt. 5",
+      "startDate": "2026-12-05",
+      "dueDate": "2027-01-20",
+      "remainingDays": 33,
+      "priority": "Sedang",
+      "progressPercent": 100,
+      "checklist": [
+        { "id": "c1", "label": "Ganti mattress protector yang kusam", "done": true },
+        { "id": "c2", "label": "HEPA vacuum tungau & debu", "done": true },
+        { "id": "c3", "label": "Rotasi matras 180 derajat & tag tanggal", "done": true },
+        { "id": "c4", "label": "UV-C sanitizing selesai seluruh kamar", "done": true }
+      ],
+      "picName": "Rina Kusuma (Floor Supervisor)",
+      "picEmail": "hk.spv@midtownhotel.co.id",
+      "fileUrl": "",
+      "status": "Selesai",
+      "notes": "Seluruh 20 kamar lantai 5 telah selesai dan diverifikasi QC.",
+      "lastNotifSent": "-"
+    },
+    {
+      "id": "HKP-2026-006",
+      "projectName": "General Pest Control & Fogging Pantry HK",
+      "areaCode": "Lt. 1–6 · Linen Chute & Pantry",
+      "category": "Pest Control & Sanitasi",
+      "teamOrVendor": "Vendor Pest Control & Public Area",
+      "startDate": "2026-12-18",
+      "dueDate": "2026-12-29",
+      "remainingDays": 11,
+      "priority": "Tinggi",
+      "progressPercent": 50,
+      "checklist": [
+        { "id": "c1", "label": "Inspeksi titik drainase & gudang chemical", "done": true },
+        { "id": "c2", "label": "Aplikasi gel baiting kecoa di pantry lantai 1–3", "done": true },
+        { "id": "c3", "label": "Gel baiting pantry lantai 4–6 & fogging linen chute", "done": false },
+        { "id": "c4", "label": "Upload berita acara vendor", "done": false }
+      ],
+      "picName": "Andi Pratama (Public Area Leader)",
+      "picEmail": "hk.admin@midtownhotel.co.id",
+      "fileUrl": "",
+      "status": "Dalam Proses",
+      "notes": "Lantai 1–3 selesai; lantai 4–6 dijadwalkan besok siang.",
+      "lastNotifSent": "-"
+    }
+  ],
+  "users": [
+    {
+      "id": "usr-hk-1",
+      "username": "admin",
+      "fullName": "Executive Housekeeper (Admin)",
+      "email": "hk.admin@midtownhotel.co.id",
+      "role": "Admin",
+      "password": "admin",
+      "active": true,
+      "lastLogin": "-"
+    },
+    {
+      "id": "usr-hk-2",
+      "username": "supervisor",
+      "fullName": "Floor Supervisor Housekeeping",
+      "email": "hk.spv@midtownhotel.co.id",
+      "role": "Staff",
+      "password": "staff",
+      "active": true,
+      "lastLogin": "-"
+    }
+  ],
+  "webAppUrl": "",
+  "driveFolderId": "",
+  "spreadsheetUrl": "",
+  "propertyName": "Midtown Hotel Samarinda",
+  "bannerImageUrl": "",
+  "lastUpdated": "2026-12-18T08:30:00.000Z"
+}
